@@ -88,13 +88,36 @@ class ContractPdfService
             readfile($path);
         });
         $response->headers->set('Content-Type', 'application/pdf');
-        $response->headers->set('Content-Disposition', sprintf(
-            'attachment; filename="%s"',
-            $this->sanitizeFilename('kontrata-'.$contract->getId().'.pdf')
-        ));
+        $response->headers->set('Content-Disposition', $this->contentDisposition($contract));
         $response->headers->set('Cache-Control', 'private, max-age=0');
 
         return $response;
+    }
+
+    /**
+     * "Kontrata e shitjes (bleresi=Agron, cmimi=1250).pdf" — readable title
+     * with spaces, filled {{variables}} in parentheses.
+     */
+    private function contentDisposition(Contract $contract): string
+    {
+        $vars = [];
+        foreach ($contract->getVariables() as $name => $value) {
+            if (trim((string) $value) !== '') {
+                $vars[] = $name.'='.$value;
+            }
+        }
+        $base = trim($contract->getTitle()) ?: 'kontrata-'.$contract->getId();
+        if ($vars) {
+            $base .= ' ('.implode(', ', $vars).')';
+        }
+        $filename = $this->sanitizeFilename($base).'.pdf';
+
+        // RFC 5987 encoding for non-ASCII (Albanian) characters
+        return sprintf(
+            "attachment; filename=\"%s\"; filename*=UTF-8''%s",
+            $filename,
+            rawurlencode($filename)
+        );
     }
 
     public function deletePdf(Contract $contract): void
@@ -110,8 +133,15 @@ class ContractPdfService
         return $this->parameterBag->get('kernel.project_dir').'/var/contracts';
     }
 
+    /**
+     * Keep unicode letters (Albanian ë, ç, ...), spaces, parentheses and
+     * punctuation; only strip characters that are invalid in filenames.
+     */
     private function sanitizeFilename(string $filename): string
     {
-        return preg_replace('/[^a-zA-Z0-9\-_\.]/', '_', $filename);
+        $filename = preg_replace('/[\/\\\\\?%\*:\|"<>\x00-\x1f]/', '', $filename) ?? $filename;
+        $filename = preg_replace('/\s+/', ' ', $filename) ?? $filename;
+
+        return trim($filename, " \t.-");
     }
 }

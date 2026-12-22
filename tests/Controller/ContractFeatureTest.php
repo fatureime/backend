@@ -104,10 +104,16 @@ class ContractFeatureTest extends ApiTestCase
         $this->assertTrue($contract['has_pdf']);
         $cid = $contract['id'];
 
-        // PDF download streams a real PDF
+        // PDF download streams a real PDF with a readable filename:
+        // "Kontrate per Biz A (shitersi=Biz A, bleresi=Agron, ...).pdf"
         $this->apiRequest('GET', "/api/contracts/{$cid}/pdf", $token);
         $this->assertResponseIsSuccessful();
         $this->assertStringContainsString('application/pdf', $this->client->getResponse()->headers->get('content-type'));
+        $disposition = $this->client->getResponse()->headers->get('content-disposition');
+        $this->assertStringContainsString('Kontrate per Biz A', rawurldecode($disposition));
+        $this->assertStringContainsString('bleresi=Agron', rawurldecode($disposition));
+        $this->assertStringContainsString('.pdf', $disposition);
+        $this->assertStringNotContainsString('__', $disposition);
 
         // Preview contains substituted value and no raw placeholder for filled vars
         $this->apiRequest('GET', "/api/contracts/{$cid}/preview", $token);
