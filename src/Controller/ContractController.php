@@ -121,8 +121,8 @@ class ContractController extends AbstractController
         $this->entityManager->persist($contract);
         $this->entityManager->flush(); // need the ID for the PDF filename
 
-        $pdfPath = $this->pdfService->generateAndStorePdf($contract);
-        $contract->setPdfPath($pdfPath);
+        // Drafts get no PDF — it is rendered lazily on download once complete
+        $this->syncPdf($contract);
         $this->entityManager->flush();
 
         return new JsonResponse($this->serialize($contract), Response::HTTP_CREATED);
@@ -212,8 +212,7 @@ class ContractController extends AbstractController
         $required = $this->variableService->extractVariables($contract->getTemplate()->getContent());
         $contract->setStatus($this->variableService->isComplete($required, $contract->getVariables()) ? Contract::STATUS_GENERATED : Contract::STATUS_DRAFT);
 
-        $pdfPath = $this->pdfService->generateAndStorePdf($contract);
-        $contract->setPdfPath($pdfPath);
+        $this->syncPdf($contract);
 
         $this->entityManager->flush();
 
@@ -268,6 +267,22 @@ class ContractController extends AbstractController
         }
 
         return $this->pdfService->createDownloadResponse($contract);
+    }
+
+    /**
+     * Generate the PDF only when all variables are filled (status = generated).
+     * While drafting, keep pdfPath null — the PDF is rendered on demand by
+     * createDownloadResponse(). If a contract goes back to draft (a variable
+     * was cleared), remove the stale PDF so it is never served outdated.
+     */
+    private function syncPdf(Contract $contract): void
+    {
+        if ($contract->getStatus() === Contract::STATUS_GENERATED) {
+            $contract->setPdfPath($this->pdfService->generateAndStorePdf($contract));
+        } elseif ($contract->getPdfPath() !== null) {
+            $this->pdfService->deletePdf($contract);
+            $contract->setPdfPath(null);
+        }
     }
 
     private function serialize(Contract $c): array

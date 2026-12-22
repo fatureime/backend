@@ -198,10 +198,14 @@ class ContractFeatureTest extends ApiTestCase
         $updated = $this->decodeResponse();
         $this->assertSame('200', $updated['variables']['cmimi']);
         $this->assertSame('Agron', $updated['variables']['bleresi']);
+        // still complete -> PDF regenerated
+        $this->assertTrue($updated['has_pdf']);
 
-        // Incomplete variables -> draft status
+        // Incomplete variables -> draft status, stale PDF removed
         $this->apiRequest('PUT', "/api/contracts/{$cid}", $token, ['variables' => ['cmimi' => '']]);
-        $this->assertSame('draft', $this->decodeResponse()['status']);
+        $backToDraft = $this->decodeResponse();
+        $this->assertSame('draft', $backToDraft['status']);
+        $this->assertFalse($backToDraft['has_pdf']);
 
         // List envelope
         $this->apiRequest('GET', '/api/contracts?page=1&limit=10', $token);
@@ -214,6 +218,44 @@ class ContractFeatureTest extends ApiTestCase
         $this->assertResponseIsSuccessful();
         $this->apiRequest('GET', "/api/contracts/{$cid}", $token);
         $this->assertResponseStatusCodeSame(404);
+    }
+
+    public function testDraftIsCreatedOnceAndPdfOnlyWhenComplete(): void
+    {
+        $token = $this->login('admin@example.com');
+        $templateId = $this->createTemplate($token);
+        $bizAId = $this->bizA->getId();
+
+        // First step: create draft, incomplete -> no PDF generated
+        $this->apiRequest('POST', '/api/contracts', $token, [
+            'template_id' => $templateId,
+            'business_id' => $bizAId,
+            'title' => 'Kontrate per Biz A',
+            'variables' => ['bleresi' => 'Agron'],
+        ]);
+        $this->assertResponseStatusCodeSame(201);
+        $draft = $this->decodeResponse();
+        $this->assertSame(Contract::STATUS_DRAFT, $draft['status']);
+        $this->assertFalse($draft['has_pdf']);
+        $cid = $draft['id'];
+
+        // Next steps: update the SAME row — still draft, still no PDF
+        $this->apiRequest('PUT', "/api/contracts/{$cid}", $token, ['variables' => ['shitersi' => 'Biz A']]);
+        $this->assertSame(Contract::STATUS_DRAFT, $this->decodeResponse()['status']);
+        $this->apiRequest('PUT', "/api/contracts/{$cid}", $token, ['variables' => ['data' => '2026-12-22']]);
+        $this->assertSame(Contract::STATUS_DRAFT, $this->decodeResponse()['status']);
+
+        // Last step: all filled -> generated + PDF
+        $this->apiRequest('PUT', "/api/contracts/{$cid}", $token, ['variables' => ['cmimi' => '100']]);
+        $done = $this->decodeResponse();
+        $this->assertSame(Contract::STATUS_GENERATED, $done['status']);
+        $this->assertTrue($done['has_pdf']);
+
+        // Still exactly one contract row — no per-step duplicates
+        $this->apiRequest('GET', '/api/contracts?page=1&limit=50', $token);
+        $list = $this->decodeResponse();
+        $this->assertSame(1, $list['total']);
+        $this->assertSame($cid, $list['data'][0]['id']);
     }
 
     public function testContractBusinessIsTenantScoped(): void
