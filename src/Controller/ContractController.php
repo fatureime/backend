@@ -281,6 +281,7 @@ class ContractController extends AbstractController
                 'id' => $c->getTemplate()->getId(),
                 'name' => $c->getTemplate()->getName(),
                 'variables' => $this->variableService->extractVariables($c->getTemplate()->getContent()),
+                'variable_types' => $this->variableService->extractVariablesWithTypes($c->getTemplate()->getContent()),
             ] : null,
             'business' => $c->getBusiness() ? [
                 'id' => $c->getBusiness()->getId(),

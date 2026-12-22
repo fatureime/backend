@@ -109,11 +109,15 @@ class ContractTemplateController extends AbstractController
             return new JsonResponse(['error' => 'Template not found'], Response::HTTP_NOT_FOUND);
         }
 
-        $variables = $this->variableService->extractVariables($template->getContent());
+        $withTypes = $this->variableService->extractVariablesWithTypes($template->getContent());
 
         return new JsonResponse([
-            'variables' => array_map(fn (string $name) => ['name' => $name], $variables),
-            'count' => count($variables),
+            'variables' => array_map(
+                fn (string $name, string $type) => ['name' => $name, 'type' => $type],
+                array_keys($withTypes),
+                $withTypes
+            ),
+            'count' => count($withTypes),
         ]);
     }
 
@@ -267,6 +271,7 @@ class ContractTemplateController extends AbstractController
             'content' => $t->getContent(),
             'is_active' => $t->isActive(),
             'variables' => $this->variableService->extractVariables($t->getContent()),
+            'variable_types' => $this->variableService->extractVariablesWithTypes($t->getContent()),
             'created_by' => $t->getCreatedBy() ? ['id' => $t->getCreatedBy()->getId(), 'email' => $t->getCreatedBy()->getEmail()] : null,
             'created_at' => $t->getCreatedAt()?->format('c'),
             'updated_at' => $t->getUpdatedAt()?->format('c'),

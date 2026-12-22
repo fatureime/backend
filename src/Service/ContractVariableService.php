@@ -8,21 +8,50 @@ namespace App\Service;
 class ContractVariableService
 {
     /**
-     * Placeholders may contain unicode letters (ë, ç, ...), digits,
-     * underscores and spaces: {{numri personal}}, {{emörtimi}}
+     * Placeholders: {{name}} or {{name:type}} where type is one of
+     * text (default), currency, date. Names may contain unicode letters
+     * (ë, ç, ...), digits, underscores and spaces: {{numri personal}}.
      */
-    private const PLACEHOLDER_PATTERN = '/\{\{\s*([^{}]+?)\s*\}\}/u';
+    private const PLACEHOLDER_PATTERN = '/\{\{\s*([^{}:]+?)\s*(?::\s*([a-zA-Z]+)\s*)?\}\}/u';
+
+    public const TYPE_TEXT = 'text';
+    public const TYPE_CURRENCY = 'currency';
+    public const TYPE_DATE = 'date';
+
+    public const TYPES = [self::TYPE_TEXT, self::TYPE_CURRENCY, self::TYPE_DATE];
 
     /**
-     * Extract unique placeholder names from template content, in order of appearance.
+     * Extract unique placeholder names (without :type), in order of appearance.
      *
      * @return string[]
      */
     public function extractVariables(string $content): array
     {
-        preg_match_all(self::PLACEHOLDER_PATTERN, $content, $matches);
+        return array_keys($this->extractVariablesWithTypes($content));
+    }
 
-        return array_values(array_unique($matches[1]));
+    /**
+     * Extract unique placeholders as name => type map, in order of appearance.
+     *
+     * @return array<string, string>
+     */
+    public function extractVariablesWithTypes(string $content): array
+    {
+        preg_match_all(self::PLACEHOLDER_PATTERN, $content, $matches, PREG_SET_ORDER);
+
+        $result = [];
+        foreach ($matches as $m) {
+            $name = trim($m[1]);
+            $type = isset($m[2]) && $m[2] !== '' ? strtolower($m[2]) : self::TYPE_TEXT;
+            if (!in_array($type, self::TYPES, true)) {
+                $type = self::TYPE_TEXT;
+            }
+            if (!array_key_exists($name, $result)) {
+                $result[$name] = $type;
+            }
+        }
+
+        return $result;
     }
 
     /**

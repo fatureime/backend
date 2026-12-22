@@ -97,6 +97,41 @@ class ContractFeatureTest extends ApiTestCase
         );
     }
 
+    public function testTypedPlaceholdersAreParsedAndRendered(): void
+    {
+        $token = $this->login('admin@example.com');
+
+        $this->apiRequest('POST', '/api/contract-templates', $token, [
+            'name' => 'Me tipe',
+            'content' => '<p>{{emri}} paguan {{cmimi:currency}} EUR më {{data:date}}. {{shuma:unknown}} mbetet text.</p>',
+        ]);
+        $this->assertResponseStatusCodeSame(201);
+        $tpl = $this->decodeResponse();
+        $id = $tpl['id'];
+
+        // names without :type, types in variable_types
+        $this->assertSame(['emri', 'cmimi', 'data', 'shuma'], $tpl['variables']);
+        $this->assertSame('text', $tpl['variable_types']['emri']);
+        $this->assertSame('currency', $tpl['variable_types']['cmimi']);
+        $this->assertSame('date', $tpl['variable_types']['data']);
+        $this->assertSame('text', $tpl['variable_types']['shuma']); // unknown type falls back to text
+
+        $this->apiRequest('GET', "/api/contract-templates/{$id}/variables", $token);
+        $vars = $this->decodeResponse()['variables'];
+        $this->assertSame('currency', $vars[1]['type']);
+        $this->assertSame('date', $vars[2]['type']);
+
+        // preview substitutes the full {{name:type}} placeholder
+        $this->apiRequest('POST', "/api/contract-templates/{$id}/preview", $token, [
+            'variables' => ['cmimi' => '1250.50', 'data' => '2026-12-22'],
+        ]);
+        $html = $this->decodeResponse()['html'];
+        $this->assertStringContainsString('1250.50', $html);
+        $this->assertStringContainsString('2026-12-22', $html);
+        $this->assertStringNotContainsString('{{cmimi:currency}}', $html);
+        $this->assertStringContainsString('{{emri}}', $html); // unfilled stays visible
+    }
+
     public function testTemplatePreviewRendersWithoutPersisting(): void
     {
         $token = $this->login('admin@example.com');
