@@ -118,6 +118,40 @@ class ContractTemplateController extends AbstractController
     }
 
     /**
+     * Render a template preview with given variables (no persistence).
+     * Unfilled placeholders stay highlighted.
+     */
+    #[Route('/{id}/preview', name: 'app_contract_template_preview', methods: ['POST', 'OPTIONS'])]
+    #[IsGranted('ROLE_USER')]
+    public function preview(int $id, Request $request): JsonResponse
+    {
+        if ($request->getMethod() === 'OPTIONS') {
+            return new JsonResponse(null, Response::HTTP_NO_CONTENT);
+        }
+
+        $user = $this->getUser();
+        $this->ensureUserIsActive($user);
+        $this->ensureAdminTenant($user);
+
+        $template = $this->templateRepository->findOneByIdAndTenant($id, $user->getTenant());
+        if (!$template) {
+            return new JsonResponse(['error' => 'Template not found'], Response::HTTP_NOT_FOUND);
+        }
+
+        $data = json_decode($request->getContent(), true) ?: [];
+        $variables = [];
+        foreach (($data['variables'] ?? []) as $key => $value) {
+            if (is_string($key)) {
+                $variables[$key] = is_scalar($value) ? (string) $value : '';
+            }
+        }
+
+        return new JsonResponse([
+            'html' => $this->variableService->renderPreview($template->getContent(), $variables),
+        ]);
+    }
+
+    /**
      * Create a template (WYSIWYG HTML content with {{placeholders}})
      */
     #[Route('', name: 'app_contract_template_create', methods: ['POST', 'OPTIONS'])]

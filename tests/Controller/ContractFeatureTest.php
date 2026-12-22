@@ -97,6 +97,23 @@ class ContractFeatureTest extends ApiTestCase
         );
     }
 
+    public function testTemplatePreviewRendersWithoutPersisting(): void
+    {
+        $token = $this->login('admin@example.com');
+        $templateId = $this->createTemplate($token);
+
+        $this->apiRequest('POST', "/api/contract-templates/{$templateId}/preview", $token, [
+            'variables' => ['bleresi' => 'Agron', 'shitersi' => 'Biz A'],
+        ]);
+        $this->assertResponseIsSuccessful();
+        $html = $this->decodeResponse()['html'];
+        $this->assertStringContainsString('Agron', $html);
+        $this->assertStringContainsString('Biz A', $html);
+        // unfilled placeholders stay visible/highlighted
+        $this->assertStringContainsString('{{data}}', $html);
+        $this->assertStringContainsString('{{cmimi}}', $html);
+    }
+
     public function testTemplateValidationRejectsBlankName(): void
     {
         $token = $this->login('admin@example.com');
