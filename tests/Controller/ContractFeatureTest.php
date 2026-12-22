@@ -78,6 +78,25 @@ class ContractFeatureTest extends ApiTestCase
         $this->assertResponseStatusCodeSame(404);
     }
 
+    public function testVariablesWithSpacesAndUnicodeAreExtracted(): void
+    {
+        $token = $this->login('admin@example.com');
+
+        $this->apiRequest('POST', '/api/contract-templates', $token, [
+            'name' => 'Kontrate pune',
+            'content' => '<p>{{numri personal}} — {{emörtimi}} — {{data e lindjes}} — {{cmimi}}</p>',
+        ]);
+        $this->assertResponseStatusCodeSame(201);
+        $id = $this->decodeResponse()['id'];
+
+        $this->apiRequest('GET', "/api/contract-templates/{$id}/variables", $token);
+        $body = $this->decodeResponse();
+        $this->assertSame(
+            ['numri personal', 'emörtimi', 'data e lindjes', 'cmimi'],
+            array_column($body['variables'], 'name')
+        );
+    }
+
     public function testTemplateValidationRejectsBlankName(): void
     {
         $token = $this->login('admin@example.com');

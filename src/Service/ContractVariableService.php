@@ -7,7 +7,11 @@ namespace App\Service;
  */
 class ContractVariableService
 {
-    private const PLACEHOLDER_PATTERN = '/\{\{\s*([a-zA-Z0-9_]+)\s*\}\}/';
+    /**
+     * Placeholders may contain unicode letters (ë, ç, ...), digits,
+     * underscores and spaces: {{numri personal}}, {{emörtimi}}
+     */
+    private const PLACEHOLDER_PATTERN = '/\{\{\s*([^{}]+?)\s*\}\}/u';
 
     /**
      * Extract unique placeholder names from template content, in order of appearance.
