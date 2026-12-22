@@ -1,6 +1,6 @@
 services:
   postgres:
-    image: postgres:18.1
+    image: postgres:19
     container_name: invoicing_postgres_prod
     ports:
       - "127.0.0.1:5432:5432"  # Only accessible from localhost
@@ -31,7 +31,7 @@ services:
       - ./.env
     environment:
       - APP_ENV=prod
-      - DATABASE_URL=${DATABASE_URL:-postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}?serverVersion=18.1&charset=utf8}
+      - DATABASE_URL=${DATABASE_URL:-postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}?serverVersion=19&charset=utf8}
     volumes:
       - ./config/jwt:/var/www/html/config/jwt:ro
     restart: unless-stopped

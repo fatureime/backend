@@ -2,7 +2,7 @@ doctrine:
     dbal:
         url: '%env(resolve:DATABASE_URL)%'
         driver: 'pdo_pgsql'
-        server_version: '18.1'
+        server_version: '19'
         charset: utf8
         default_table_options:
             charset: utf8

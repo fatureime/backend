@@ -1,6 +1,6 @@
 services:
   postgres:
-    image: postgres:18.1
+    image: postgres:19
     container_name: invoicing_postgres
     env_file:
       - ./.env
@@ -32,7 +32,7 @@ services:
     env_file:
       - ./.env
     environment:
-      - DATABASE_URL=${DATABASE_URL:-postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}?serverVersion=18.1&charset=utf8}
+      - DATABASE_URL=${DATABASE_URL:-postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}?serverVersion=19&charset=utf8}
       - APP_ENV=${APP_ENV}
       - APP_SECRET=${APP_SECRET}
       - XDEBUG_MODE=debug

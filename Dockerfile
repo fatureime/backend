@@ -1,4 +1,4 @@
-FROM php:8.4-fpm
+FROM php:8.5-fpm
 
 # Install system dependencies
 RUN apt-get update
@@ -26,7 +26,7 @@ RUN docker-php-ext-install zip
 RUN apt-get clean && rm -rf /var/lib/apt/lists/*
 
 # Install Composer 2.9.3
-COPY --from=composer:2.9.3 /usr/bin/composer /usr/bin/composer
+COPY --from=composer:2.11.4 /usr/bin/composer /usr/bin/composer
 
 # Install Xdebug
 RUN pecl install xdebug \
