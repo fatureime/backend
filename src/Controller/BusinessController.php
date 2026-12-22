@@ -30,6 +30,7 @@ class BusinessController extends AbstractController
 
     /**
      * Get all businesses (admin tenants can see all, regular users see only their tenant's businesses)
+     * Supports pagination via query parameters: page (default: 1) and limit (default: 25)
      */
     #[Route('/api/businesses', name: 'app_businesses_list', methods: ['GET', 'OPTIONS'])]
     #[IsGranted('ROLE_USER')]
@@ -44,21 +45,56 @@ class BusinessController extends AbstractController
         
         $this->ensureUserIsActive($user);
 
+        // Get pagination parameters
+        $page = max(1, (int) $request->query->get('page', 1));
+        $limit = max(1, min(100, (int) $request->query->get('limit', 25))); // Max 100 items per page
+        $offset = ($page - 1) * $limit;
+
+        // Build base query
+        $qb = $this->businessRepository->createQueryBuilder('b');
+
         // Admin tenants can see all businesses
         if ($user->getTenant() && $user->getTenant()->isAdminTenant()) {
-            $businesses = $this->businessRepository->findAllForAdminTenant();
+            // Query builder already set up
         } else {
             // Regular users can only see their tenant's businesses
-            $businesses = $user->getTenant() 
-                ? $this->businessRepository->findByTenant($user->getTenant())
-                : [];
+            if (!$user->getTenant()) {
+                return new JsonResponse([
+                    'data' => [],
+                    'total' => 0,
+                    'page' => $page,
+                    'limit' => $limit,
+                    'hasMore' => false,
+                ], Response::HTTP_OK);
+            }
+            $qb->andWhere('b.tenant = :tenant')
+               ->setParameter('tenant', $user->getTenant());
         }
+
+        // Get total count before pagination
+        $totalCount = (clone $qb)->select('COUNT(b.id)')
+            ->getQuery()
+            ->getSingleScalarResult();
+
+        // Apply pagination and ordering
+        $businesses = $qb->orderBy('b.createdAt', 'DESC')
+            ->setFirstResult($offset)
+            ->setMaxResults($limit)
+            ->getQuery()
+            ->getResult();
 
         $data = array_map(function (Business $business) use ($request) {
             return $this->serializeBusiness($business, $request);
         }, $businesses);
 
-        return new JsonResponse($data, Response::HTTP_OK);
+        // Return paginated response
+        return new JsonResponse([
+            'data' => $data,
+            'total' => (int) $totalCount,
+            'page' => $page,
+            'limit' => $limit,
+            'hasMore' => ($offset + $limit) < $totalCount,
+        ], Response::HTTP_OK);
     }
 
     /**

@@ -48,6 +48,7 @@ class InvoiceController extends AbstractController
     /**
      * Get all invoices
      * Admin tenants can see all invoices, normal tenants can see invoices for their tenant
+     * Supports pagination via query parameters: page (default: 1) and limit (default: 25)
      */
     #[Route('/api/invoices', name: 'app_invoices_all', methods: ['GET', 'OPTIONS'])]
     #[IsGranted('ROLE_USER')]
@@ -62,13 +63,18 @@ class InvoiceController extends AbstractController
         
         $this->ensureUserIsActive($user);
 
+        // Get pagination parameters
+        $page = max(1, (int) $request->query->get('page', 1));
+        $limit = max(1, min(100, (int) $request->query->get('limit', 25))); // Max 100 items per page
+        $offset = ($page - 1) * $limit;
+
+        // Build base query
+        $qb = $this->invoiceRepository->createQueryBuilder('i');
+
         // Admin tenants can see all invoices, normal tenants see only their tenant's invoices
         if ($user->getTenant() && $user->getTenant()->isAdminTenant()) {
             // Get all invoices ordered by creation date (newest first)
-            $invoices = $this->invoiceRepository->createQueryBuilder('i')
-                ->orderBy('i.createdAt', 'DESC')
-                ->getQuery()
-                ->getResult();
+            // Query builder already set up
         } else {
             // Normal tenants see invoices for their tenant
             if (!$user->getTenant()) {
@@ -77,14 +83,35 @@ class InvoiceController extends AbstractController
                     Response::HTTP_FORBIDDEN
                 );
             }
-            $invoices = $this->invoiceRepository->findByTenant($user->getTenant());
+            $qb->join('i.issuer', 'b')
+               ->andWhere('b.tenant = :tenant')
+               ->setParameter('tenant', $user->getTenant());
         }
+
+        // Get total count before pagination
+        $totalCount = (clone $qb)->select('COUNT(i.id)')
+            ->getQuery()
+            ->getSingleScalarResult();
+
+        // Apply pagination and ordering
+        $invoices = $qb->orderBy('i.createdAt', 'DESC')
+            ->setFirstResult($offset)
+            ->setMaxResults($limit)
+            ->getQuery()
+            ->getResult();
 
         $data = array_map(function (Invoice $invoice) use ($request) {
             return $this->serializeInvoice($invoice, $request);
         }, $invoices);
 
-        return new JsonResponse($data, Response::HTTP_OK);
+        // Return paginated response
+        return new JsonResponse([
+            'data' => $data,
+            'total' => (int) $totalCount,
+            'page' => $page,
+            'limit' => $limit,
+            'hasMore' => ($offset + $limit) < $totalCount,
+        ], Response::HTTP_OK);
     }
 
     /**

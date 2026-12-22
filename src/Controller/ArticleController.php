@@ -29,6 +29,7 @@ class ArticleController extends AbstractController
     /**
      * Get all articles for a business
      * Admin tenants can see all articles across all businesses
+     * Supports pagination via query parameters: page (default: 1) and limit (default: 25)
      */
     #[Route('/api/businesses/{businessId}/articles', name: 'app_articles_list', methods: ['GET', 'OPTIONS'])]
     #[IsGranted('ROLE_USER')]
@@ -55,18 +56,46 @@ class ArticleController extends AbstractController
         // Check if user can access this business
         $this->ensureUserCanAccessBusiness($user, $business);
 
+        // Get pagination parameters
+        $page = max(1, (int) $request->query->get('page', 1));
+        $limit = max(1, min(100, (int) $request->query->get('limit', 25))); // Max 100 items per page
+        $offset = ($page - 1) * $limit;
+
+        // Build base query
+        $qb = $this->articleRepository->createQueryBuilder('a');
+
         // Admin tenants can see all articles across all businesses
         if ($user->getTenant() && $user->getTenant()->isAdminTenant()) {
-            $articles = $this->articleRepository->findAllOrdered();
+            // Query builder already set up
         } else {
-            $articles = $this->articleRepository->findByBusiness($business);
+            $qb->andWhere('a.business = :business')
+               ->setParameter('business', $business);
         }
+
+        // Get total count before pagination
+        $totalCount = (clone $qb)->select('COUNT(a.id)')
+            ->getQuery()
+            ->getSingleScalarResult();
+
+        // Apply pagination and ordering
+        $articles = $qb->orderBy('a.createdAt', 'DESC')
+            ->setFirstResult($offset)
+            ->setMaxResults($limit)
+            ->getQuery()
+            ->getResult();
 
         $data = array_map(function (Article $article) {
             return $this->serializeArticle($article);
         }, $articles);
 
-        return new JsonResponse($data, Response::HTTP_OK);
+        // Return paginated response
+        return new JsonResponse([
+            'data' => $data,
+            'total' => (int) $totalCount,
+            'page' => $page,
+            'limit' => $limit,
+            'hasMore' => ($offset + $limit) < $totalCount,
+        ], Response::HTTP_OK);
     }
 
     /**

@@ -25,6 +25,7 @@ class TenantController extends AbstractController
 
     /**
      * Get all tenants (admin tenants can see all, regular users see only their own)
+     * Supports pagination via query parameters: page (default: 1) and limit (default: 25)
      */
     #[Route('/api/tenants', name: 'app_tenants_list', methods: ['GET', 'OPTIONS'])]
     #[IsGranted('ROLE_USER')]
@@ -39,19 +40,56 @@ class TenantController extends AbstractController
         
         $this->ensureUserIsActive($user);
 
+        // Get pagination parameters
+        $page = max(1, (int) $request->query->get('page', 1));
+        $limit = max(1, min(100, (int) $request->query->get('limit', 25))); // Max 100 items per page
+        $offset = ($page - 1) * $limit;
+
+        // Build base query
+        $qb = $this->tenantRepository->createQueryBuilder('t');
+
         // Admin tenants can see all tenants
         if ($user->getTenant() && $user->getTenant()->isAdminTenant()) {
-            $tenants = $this->tenantRepository->findBy([], ['createdAt' => 'DESC']);
+            // Query builder already set up
         } else {
             // Regular users can only see their own tenant
-            $tenants = $user->getTenant() ? [$user->getTenant()] : [];
+            if (!$user->getTenant()) {
+                return new JsonResponse([
+                    'data' => [],
+                    'total' => 0,
+                    'page' => $page,
+                    'limit' => $limit,
+                    'hasMore' => false,
+                ], Response::HTTP_OK);
+            }
+            $qb->andWhere('t.id = :tenantId')
+               ->setParameter('tenantId', $user->getTenant()->getId());
         }
+
+        // Get total count before pagination
+        $totalCount = (clone $qb)->select('COUNT(t.id)')
+            ->getQuery()
+            ->getSingleScalarResult();
+
+        // Apply pagination and ordering
+        $tenants = $qb->orderBy('t.createdAt', 'DESC')
+            ->setFirstResult($offset)
+            ->setMaxResults($limit)
+            ->getQuery()
+            ->getResult();
 
         $data = array_map(function (Tenant $tenant) {
             return $this->serializeTenant($tenant);
         }, $tenants);
 
-        return new JsonResponse($data, Response::HTTP_OK);
+        // Return paginated response
+        return new JsonResponse([
+            'data' => $data,
+            'total' => (int) $totalCount,
+            'page' => $page,
+            'limit' => $limit,
+            'hasMore' => ($offset + $limit) < $totalCount,
+        ], Response::HTTP_OK);
     }
 
     /**

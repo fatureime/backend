@@ -33,6 +33,7 @@ class UserController extends AbstractController
      * List users
      * - Admin users see users from their tenant
      * - Admin tenant users see all users
+     * Supports pagination via query parameters: page (default: 1) and limit (default: 25)
      */
     #[Route('/api/users', name: 'app_users_list', methods: ['GET', 'OPTIONS'])]
     #[IsGranted('ROLE_USER')]
@@ -48,11 +49,19 @@ class UserController extends AbstractController
         $this->ensureUserIsActive($currentUser);
         $this->ensureUserIsAdmin($currentUser);
 
+        // Get pagination parameters
+        $page = max(1, (int) $request->query->get('page', 1));
+        $limit = max(1, min(100, (int) $request->query->get('limit', 25))); // Max 100 items per page
+        $offset = ($page - 1) * $limit;
+
         // Check if user can manage all tenants (admin tenant)
         $canManageAllTenants = $currentUser->getTenant() && $currentUser->getTenant()->isAdminTenant();
 
         // Optional tenant filter
         $tenantId = $request->query->getInt('tenant_id', 0);
+        
+        // Build base query
+        $qb = $this->userRepository->createQueryBuilder('u');
         
         if ($canManageAllTenants) {
             // Admin tenant users can see all users
@@ -64,10 +73,10 @@ class UserController extends AbstractController
                         Response::HTTP_NOT_FOUND
                     );
                 }
-                $users = $this->userRepository->findByTenant($tenant);
-            } else {
-                $users = $this->userRepository->findAll();
+                $qb->andWhere('u.tenant = :tenant')
+                   ->setParameter('tenant', $tenant);
             }
+            // If no tenant filter, show all users (query builder already set up)
         } else {
             // Regular admin users can only see users from their tenant
             $tenant = $currentUser->getTenant();
@@ -77,14 +86,34 @@ class UserController extends AbstractController
                     Response::HTTP_BAD_REQUEST
                 );
             }
-            $users = $this->userRepository->findByTenant($tenant);
+            $qb->andWhere('u.tenant = :tenant')
+               ->setParameter('tenant', $tenant);
         }
+        
+        // Get total count before pagination
+        $totalCount = (clone $qb)->select('COUNT(u.id)')
+            ->getQuery()
+            ->getSingleScalarResult();
+
+        // Apply pagination and ordering
+        $users = $qb->orderBy('u.createdAt', 'DESC')
+            ->setFirstResult($offset)
+            ->setMaxResults($limit)
+            ->getQuery()
+            ->getResult();
 
         $data = array_map(function (User $user) {
             return $this->serializeUser($user);
         }, $users);
 
-        return new JsonResponse($data, Response::HTTP_OK);
+        // Return paginated response
+        return new JsonResponse([
+            'data' => $data,
+            'total' => (int) $totalCount,
+            'page' => $page,
+            'limit' => $limit,
+            'hasMore' => ($offset + $limit) < $totalCount,
+        ], Response::HTTP_OK);
     }
 
     /**

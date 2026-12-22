@@ -30,6 +30,7 @@ class BankAccountController extends AbstractController
     /**
      * Get all bank accounts for a business
      * Admin tenants can see all bank accounts across all businesses
+     * Supports pagination via query parameters: page (default: 1) and limit (default: 25)
      */
     #[Route('/api/businesses/{businessId}/bank-accounts', name: 'app_bank_accounts_list', methods: ['GET', 'OPTIONS'])]
     #[IsGranted('ROLE_USER')]
@@ -56,18 +57,46 @@ class BankAccountController extends AbstractController
         // Check if user can access this business
         $this->ensureUserCanAccessBusiness($user, $business);
 
+        // Get pagination parameters
+        $page = max(1, (int) $request->query->get('page', 1));
+        $limit = max(1, min(100, (int) $request->query->get('limit', 25))); // Max 100 items per page
+        $offset = ($page - 1) * $limit;
+
+        // Build base query
+        $qb = $this->bankAccountRepository->createQueryBuilder('ba');
+
         // Admin tenants can see all bank accounts across all businesses
         if ($user->getTenant() && $user->getTenant()->isAdminTenant()) {
-            $bankAccounts = $this->bankAccountRepository->findAllOrdered();
+            // Query builder already set up
         } else {
-            $bankAccounts = $this->bankAccountRepository->findByBusiness($business);
+            $qb->andWhere('ba.business = :business')
+               ->setParameter('business', $business);
         }
+
+        // Get total count before pagination
+        $totalCount = (clone $qb)->select('COUNT(ba.id)')
+            ->getQuery()
+            ->getSingleScalarResult();
+
+        // Apply pagination and ordering
+        $bankAccounts = $qb->orderBy('ba.createdAt', 'DESC')
+            ->setFirstResult($offset)
+            ->setMaxResults($limit)
+            ->getQuery()
+            ->getResult();
 
         $data = array_map(function (BankAccount $bankAccount) {
             return $this->serializeBankAccount($bankAccount);
         }, $bankAccounts);
 
-        return new JsonResponse($data, Response::HTTP_OK);
+        // Return paginated response
+        return new JsonResponse([
+            'data' => $data,
+            'total' => (int) $totalCount,
+            'page' => $page,
+            'limit' => $limit,
+            'hasMore' => ($offset + $limit) < $totalCount,
+        ], Response::HTTP_OK);
     }
 
     /**
