@@ -98,11 +98,11 @@ class PaginationTest extends ApiTestCase
         $this->assertCount(1, $body['data']);
         $this->assertTrue($body['hasMore']);
 
-        // Admin tenant sees all users (3)
+        // Admin tenant sees all users (4: 2 admin-tenant + 2 normal-tenant)
         $rootToken = $this->login('admin@example.com');
         $this->apiGet('/api/users?page=1&limit=2', $rootToken);
         $body = $this->decodeResponse();
-        $this->assertSame(3, $body['total']);
+        $this->assertSame(4, $body['total']);
         $this->assertCount(2, $body['data']);
         $this->assertTrue($body['hasMore']);
     }

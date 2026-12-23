@@ -24,6 +24,7 @@ abstract class ApiTestCase extends WebTestCase
     protected Tenant $normalTenant;
     protected Tenant $otherTenant;
     protected User $adminUser;   // admin tenant, ROLE_ADMIN
+    protected User $adminTenantUser; // admin tenant, ROLE_USER only
     protected User $normalAdmin; // normal tenant, ROLE_ADMIN
     protected User $normalUser;  // normal tenant, ROLE_USER
     protected Business $bizA;     // belongs to normalTenant
@@ -74,6 +75,7 @@ abstract class ApiTestCase extends WebTestCase
         };
 
         $this->adminUser = $makeUser('admin@example.com', ['ROLE_USER', 'ROLE_ADMIN'], $this->adminTenant);
+        $this->adminTenantUser = $makeUser('admin-user@example.com', ['ROLE_USER'], $this->adminTenant);
         $this->normalAdmin = $makeUser('normal-admin@example.com', ['ROLE_USER', 'ROLE_ADMIN'], $this->normalTenant);
         $this->normalUser = $makeUser('normal@example.com', ['ROLE_USER'], $this->normalTenant);
 
@@ -92,6 +94,7 @@ abstract class ApiTestCase extends WebTestCase
         $this->em->persist($this->normalTenant);
         $this->em->persist($this->otherTenant);
         $this->em->persist($this->adminUser);
+        $this->em->persist($this->adminTenantUser);
         $this->em->persist($this->normalAdmin);
         $this->em->persist($this->normalUser);
         $this->em->persist($this->bizA);

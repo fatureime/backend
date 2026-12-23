@@ -169,6 +169,7 @@ class ContractTemplateController extends AbstractController
         $user = $this->getUser();
         $this->ensureUserIsActive($user);
         $this->ensureAdminTenant($user);
+        $this->ensureAdmin($user);
 
         $data = json_decode($request->getContent(), true) ?: [];
 
@@ -205,6 +206,7 @@ class ContractTemplateController extends AbstractController
         $user = $this->getUser();
         $this->ensureUserIsActive($user);
         $this->ensureAdminTenant($user);
+        $this->ensureAdmin($user);
 
         $template = $this->templateRepository->findOneByIdAndTenant($id, $user->getTenant());
         if (!$template) {
@@ -250,6 +252,7 @@ class ContractTemplateController extends AbstractController
         $user = $this->getUser();
         $this->ensureUserIsActive($user);
         $this->ensureAdminTenant($user);
+        $this->ensureAdmin($user);
 
         $template = $this->templateRepository->findOneByIdAndTenant($id, $user->getTenant());
         if (!$template) {
@@ -286,12 +289,24 @@ class ContractTemplateController extends AbstractController
     }
 
     /**
-     * Only admin-tenant users may manage templates and generate contracts.
+     * Only admin-tenant users may read templates (to generate contracts).
      */
     private function ensureAdminTenant(User $user): void
     {
         if (!$user->getTenant() || !$user->getTenant()->isAdminTenant()) {
             throw $this->createAccessDeniedException('Only admin tenant users can manage contract templates');
+        }
+    }
+
+    /**
+     * Templates live in the admin area: only ROLE_ADMIN users may create,
+     * update or delete them. Read endpoints stay open to all admin-tenant
+     * users so they can pick a template when creating a contract.
+     */
+    private function ensureAdmin(User $user): void
+    {
+        if (!in_array('ROLE_ADMIN', $user->getRoles(), true)) {
+            throw $this->createAccessDeniedException('Only admins can manage contract templates');
         }
     }
 }

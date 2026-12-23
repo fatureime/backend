@@ -156,6 +156,57 @@ class ContractFeatureTest extends ApiTestCase
         $this->assertResponseStatusCodeSame(400);
     }
 
+    /**
+     * Templates live in the admin area (ROLE_ADMIN manages them), while
+     * contracts are usable by any user of the admin tenant.
+     */
+    public function testAdminTenantUserCanUseContractsButNotManageTemplates(): void
+    {
+        $adminToken = $this->login('admin@example.com');
+        $templateId = $this->createTemplate($adminToken);
+
+        $userToken = $this->login('admin-user@example.com'); // admin tenant, ROLE_USER only
+
+        // Read endpoints stay open: users need templates to create contracts
+        $this->apiRequest('GET', '/api/contract-templates', $userToken);
+        $this->assertResponseIsSuccessful();
+        $this->apiRequest('GET', "/api/contract-templates/{$templateId}", $userToken);
+        $this->assertResponseIsSuccessful();
+        $this->apiRequest('GET', "/api/contract-templates/{$templateId}/variables", $userToken);
+        $this->assertResponseIsSuccessful();
+        $this->apiRequest('POST', "/api/contract-templates/{$templateId}/preview", $userToken, ['variables' => ['bleresi' => 'Agron']]);
+        $this->assertResponseIsSuccessful();
+
+        // Template management is admin-only
+        $this->apiRequest('POST', '/api/contract-templates', $userToken, ['name' => 'X', 'content' => '<p>y</p>']);
+        $this->assertResponseStatusCodeSame(403);
+        $this->apiRequest('PUT', "/api/contract-templates/{$templateId}", $userToken, ['name' => 'X']);
+        $this->assertResponseStatusCodeSame(403);
+        $this->apiRequest('DELETE', "/api/contract-templates/{$templateId}", $userToken);
+        $this->assertResponseStatusCodeSame(403);
+
+        // Contracts are usable by any admin-tenant user
+        $this->apiRequest('GET', '/api/contracts', $userToken);
+        $this->assertResponseIsSuccessful();
+        $this->apiRequest('POST', '/api/contracts', $userToken, [
+            'template_id' => $templateId,
+            'business_id' => $this->bizA->getId(),
+            'title' => 'Kontrate per Biz A',
+            'variables' => ['shitersi' => 'Biz A', 'bleresi' => 'Agron', 'data' => '2026-12-22', 'cmimi' => '100'],
+        ]);
+        $this->assertResponseStatusCodeSame(201);
+        $contract = $this->decodeResponse();
+        $this->assertSame(Contract::STATUS_GENERATED, $contract['status']);
+        $cid = $contract['id'];
+
+        $this->apiRequest('GET', "/api/contracts/{$cid}", $userToken);
+        $this->assertResponseIsSuccessful();
+        $this->apiRequest('GET', "/api/contracts/{$cid}/pdf", $userToken);
+        $this->assertResponseIsSuccessful();
+        $this->apiRequest('DELETE', "/api/contracts/{$cid}", $userToken);
+        $this->assertResponseIsSuccessful();
+    }
+
     public function testCreateContractGeneratesPdfAndUpdateRegenerates(): void
     {
         $token = $this->login('admin@example.com');
