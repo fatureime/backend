@@ -16,6 +16,7 @@ use Symfony\Component\Security\Http\Attribute\IsGranted;
 use Symfony\Component\Validator\Validator\ValidatorInterface;
 
 #[Route('/api/contract-templates')]
+#[IsGranted('MODULE_CONTRACTS')]
 class ContractTemplateController extends AbstractController
 {
     public function __construct(

@@ -27,6 +27,7 @@ use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
 use Symfony\Component\Validator\Validator\ValidatorInterface;
 
+#[IsGranted('MODULE_INVOICES')]
 class InvoiceController extends AbstractController
 {
     public function __construct(
