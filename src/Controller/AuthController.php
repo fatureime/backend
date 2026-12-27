@@ -277,6 +277,7 @@ class AuthController extends AbstractController
                     'id' => $user->getId(),
                     'email' => $user->getEmail(),
                     'roles' => $user->getRoles(),
+                    'permissions' => $user->getPermissions(),
                     'is_active' => $user->isActive(),
                     'tenant' => $tenant ? [
                         'id' => $tenant->getId(),
@@ -295,6 +296,38 @@ class AuthController extends AbstractController
             ],
             Response::HTTP_OK
         );
+    }
+
+    /**
+     * Verify the current user's own password (used by the service tracker entry gate
+     * and 30-min idle re-auth). Returns 200 {valid: true} or 401 {valid: false}.
+     */
+    #[Route('/api/auth/verify-password', name: 'app_verify_password', methods: ['POST', 'OPTIONS'])]
+    #[IsGranted('ROLE_USER')]
+    public function verifyPassword(Request $request): JsonResponse
+    {
+        if ($request->getMethod() === 'OPTIONS') {
+            return new JsonResponse(null, Response::HTTP_NO_CONTENT);
+        }
+
+        /** @var User|null $user */
+        $user = $this->getUser();
+        if (!$user) {
+            return new JsonResponse(['error' => 'Përdoruesi nuk u gjet'], Response::HTTP_UNAUTHORIZED);
+        }
+
+        $data = json_decode($request->getContent(), true);
+        $password = (string) ($data['password'] ?? '');
+
+        if ($password === '') {
+            return new JsonResponse(['error' => 'Fjalëkalimi është i nevojshëm'], Response::HTTP_BAD_REQUEST);
+        }
+
+        if (!$this->passwordHasher->isPasswordValid($user, $password)) {
+            return new JsonResponse(['valid' => false, 'error' => 'Fjalëkalimi është i gabuar'], Response::HTTP_UNAUTHORIZED);
+        }
+
+        return new JsonResponse(['valid' => true], Response::HTTP_OK);
     }
 
     #[Route('/api/user', name: 'app_get_user', methods: ['GET'])]
@@ -319,6 +352,7 @@ class AuthController extends AbstractController
                 'id' => $user->getId(),
                 'email' => $user->getEmail(),
                 'roles' => $user->getRoles(),
+                'permissions' => $user->getPermissions(),
                 'email_verified' => $user->isEmailVerified(),
                 'is_active' => $user->isActive(),
                 'tenant' => $tenant ? [

@@ -437,6 +437,11 @@ class UserController extends AbstractController
             $user->setRoles($data['roles']);
         }
 
+        // Update module permissions if provided (admin only — updateUser already requires ROLE_ADMIN)
+        if (isset($data['permissions'])) {
+            $user->setPermissions($this->sanitizePermissions($data['permissions'], $user->getPermissions()));
+        }
+
         // Update is_active if provided
         if (isset($data['is_active']) !== null) {
             $user->setIsActive((bool) $data['is_active']);
@@ -662,6 +667,56 @@ class UserController extends AbstractController
     }
 
     /**
+     * Update only the module permissions of a user (admin only).
+     * Body: {"permissions": {"invoices": true, "contracts": true, "services": false}}
+     */
+    #[Route('/api/users/{id}/permissions', name: 'app_user_update_permissions', methods: ['PATCH', 'OPTIONS'])]
+    #[IsGranted('ROLE_USER')]
+    public function updatePermissions(int $id, Request $request): JsonResponse
+    {
+        if ($request->getMethod() === 'OPTIONS') {
+            return new JsonResponse(null, Response::HTTP_NO_CONTENT);
+        }
+
+        /** @var User $currentUser */
+        $currentUser = $this->getUser();
+        $this->ensureUserIsActive($currentUser);
+        $this->ensureUserIsAdmin($currentUser);
+
+        $user = $this->userRepository->find($id);
+        if (!$user) {
+            return new JsonResponse(['error' => 'User not found'], Response::HTTP_NOT_FOUND);
+        }
+        $this->ensureUserCanManageUser($currentUser, $user);
+
+        $data = json_decode($request->getContent(), true);
+        if (!isset($data['permissions']) || !is_array($data['permissions'])) {
+            return new JsonResponse(['error' => 'permissions object is required'], Response::HTTP_BAD_REQUEST);
+        }
+
+        $user->setPermissions($this->sanitizePermissions($data['permissions'], $user->getPermissions()));
+        $this->entityManager->flush();
+
+        return new JsonResponse($this->serializeUser($user), Response::HTTP_OK);
+    }
+
+    /**
+     * Keep only known module keys, cast to bool.
+     */
+    private function sanitizePermissions(array $input, array $current): array
+    {
+        $allowed = ['invoices', 'contracts', 'services'];
+        $permissions = $current;
+        foreach ($allowed as $module) {
+            if (array_key_exists($module, $input)) {
+                $permissions[$module] = (bool) $input[$module];
+            }
+        }
+
+        return $permissions;
+    }
+
+    /**
      * Serialize user to array
      */
     private function serializeUser(User $user): array
@@ -672,6 +727,7 @@ class UserController extends AbstractController
             'id' => $user->getId(),
             'email' => $user->getEmail(),
             'roles' => $user->getRoles(),
+            'permissions' => $user->getPermissions(),
             'email_verified' => $user->isEmailVerified(),
             'is_active' => $user->isActive(),
             'tenant' => $tenant ? [
