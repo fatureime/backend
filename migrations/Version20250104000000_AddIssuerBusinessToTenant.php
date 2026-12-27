@@ -67,6 +67,11 @@ final class Version20250104000000_AddIssuerBusinessToTenant extends AbstractMigr
             WHERE t.issuer_business_id IS NULL
         ");
 
+        // On a fresh database the earlier migration inserts a "Default Tenant" with no
+        // users and no business — it can never get an issuer business, so drop it before
+        // making the column NOT NULL (tenants referenced by users are kept).
+        $this->addSql('DELETE FROM tenant WHERE issuer_business_id IS NULL AND NOT EXISTS (SELECT 1 FROM "user" u WHERE u.tenant_id = tenant.id)');
+
         // Make issuer_business_id NOT NULL
         $this->addSql('ALTER TABLE tenant ALTER COLUMN issuer_business_id SET NOT NULL');
 
