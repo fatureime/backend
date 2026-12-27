@@ -38,7 +38,7 @@ class Invoice
     #[Assert\NotBlank(message: 'Due date is required')]
     private ?\DateTimeImmutable $dueDate = null;
 
-    #[ORM\ManyToOne(targetEntity: InvoiceStatus::class)]
+    #[ORM\ManyToOne(targetEntity: InvoiceStatus::class, inversedBy: 'invoices')]
     #[ORM\JoinColumn(name: 'status_id', referencedColumnName: 'id', nullable: false)]
     #[Assert\NotNull(message: 'Status is required')]
     private ?InvoiceStatus $status = null;
