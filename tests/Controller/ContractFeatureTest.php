@@ -296,6 +296,14 @@ class ContractFeatureTest extends ApiTestCase
         $this->apiRequest('PUT', "/api/contracts/{$cid}", $token, ['variables' => ['data' => '2026-12-22']]);
         $this->assertSame(Contract::STATUS_DRAFT, $this->decodeResponse()['status']);
 
+        // Downloading a draft still works: the PDF is generated on demand
+        $this->apiRequest('GET', "/api/contracts/{$cid}/pdf", $token);
+        $this->assertResponseIsSuccessful();
+        $this->assertStringContainsString('application/pdf', $this->client->getResponse()->headers->get('content-type'));
+        // ... but it is not stored as the contract's PDF while incomplete
+        $this->apiRequest('GET', "/api/contracts/{$cid}", $token);
+        $this->assertFalse($this->decodeResponse()['has_pdf']);
+
         // Last step: all filled -> generated + PDF
         $this->apiRequest('PUT', "/api/contracts/{$cid}", $token, ['variables' => ['cmimi' => '100']]);
         $done = $this->decodeResponse();
