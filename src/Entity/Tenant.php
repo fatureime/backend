@@ -37,6 +37,12 @@ class Tenant
     #[ORM\OneToMany(targetEntity: User::class, mappedBy: 'tenant', cascade: ['persist'])]
     private $users;
 
+    #[ORM\OneToMany(targetEntity: Client::class, mappedBy: 'tenant', cascade: ['persist', 'remove'])]
+    private $clients;
+
+    #[ORM\OneToMany(targetEntity: ServicePeriod::class, mappedBy: 'tenant', cascade: ['persist', 'remove'])]
+    private $servicePeriods;
+
     #[ORM\Column(type: Types::DATETIME_IMMUTABLE)]
     private ?\DateTimeImmutable $createdAt = null;
 
@@ -47,6 +53,8 @@ class Tenant
     {
         $this->businesses = new \Doctrine\Common\Collections\ArrayCollection();
         $this->users = new \Doctrine\Common\Collections\ArrayCollection();
+        $this->clients = new \Doctrine\Common\Collections\ArrayCollection();
+        $this->servicePeriods = new \Doctrine\Common\Collections\ArrayCollection();
     }
 
     public function getId(): ?int

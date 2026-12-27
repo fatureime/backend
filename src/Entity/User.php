@@ -27,6 +27,12 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
     #[ORM\Column(type: Types::JSON)]
     private array $roles = [];
 
+    /**
+     * Per-user module permissions, e.g. {"invoices": true, "contracts": true, "services": false}
+     */
+    #[ORM\Column(type: Types::JSON)]
+    private array $permissions = ['invoices' => true, 'contracts' => true, 'services' => false];
+
     #[ORM\Column(type: Types::STRING)]
     private ?string $password = null;
 
@@ -96,6 +102,23 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
         $this->roles = $roles;
 
         return $this;
+    }
+
+    public function getPermissions(): array
+    {
+        return $this->permissions;
+    }
+
+    public function setPermissions(array $permissions): static
+    {
+        $this->permissions = $permissions;
+
+        return $this;
+    }
+
+    public function hasPermission(string $module): bool
+    {
+        return (bool) ($this->permissions[$module] ?? false);
     }
 
     /**
